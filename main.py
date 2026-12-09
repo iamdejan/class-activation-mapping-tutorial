@@ -3,6 +3,7 @@ from torch import Tensor, nn
 import matplotlib.pyplot as plt
 from beartype import beartype
 from jaxtyping import jaxtyped
+from sklearn.metrics import classification_report
 
 from torch.utils.data import DataLoader, TensorDataset
 
@@ -26,7 +27,31 @@ def make_data(n: int) -> tuple[Tensor, Tensor]:
     return X, y
 
 
+class TinyCNN(nn.Module):
+    def __init__(self):
+        super().__init__()
+
+        self.conv = nn.Conv2d(
+            in_channels=1,
+            out_channels=4,
+            kernel_size=3,
+            padding=1
+        )
+        self.fc = nn.Linear(4, 2)
+
+
+    def forward(self, x):
+        A = self.conv(x).relu()
+
+        pooled = A.mean(dim=(2, 3))
+
+        logits = self.fc(pooled)
+
+        return logits, A
+
+
 def main() -> None:
+    # setup model
     torch.manual_seed(0)
     X_train, y_train = make_data(1024)
     X_test, y_test = make_data(256)
@@ -36,7 +61,38 @@ def main() -> None:
         batch_size=64,
         shuffle=True
     )
-    _ = loader
+
+    model = TinyCNN()
+    print(sum(p.numel() for p in model.parameters()))
+
+    # train model
+    optimizer = torch.optim.Adam(
+        model.parameters(),
+        lr=0.03
+    )
+    criterion = nn.CrossEntropyLoss()
+    
+    model.train()
+
+    for epoch in range(200):
+        for x, y in loader:
+            logits, _ = model(x)
+
+            loss = criterion(logits, y)
+
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+        
+        print(f"Epoch {epoch + 1}: {loss.item():.8f}")
+
+    # evaluate model
+    model.eval()
+
+    with torch.inference_mode(mode=True):
+        logits, _ = model(X_test)
+        y_pred = logits.argmax(dim=1)
+        print(classification_report(y_test, y_pred))
 
 
 if __name__ == "__main__":
