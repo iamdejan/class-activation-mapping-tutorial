@@ -32,6 +32,3 @@ cuda-version = "13.*"
 
 [target.linux-64-cpu.dependencies]
 pytorch-cpu = "*"
-
-[pypi-dependencies]
-pyqt6 = ">=6.9.1, <7"

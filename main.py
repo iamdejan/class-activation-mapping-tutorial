@@ -94,6 +94,39 @@ def main() -> None:
         y_pred = logits.argmax(dim=1)
         print(classification_report(y_test, y_pred))
 
+    x = X_test[0:1]
+    logits, A = model(x)
+    c = logits.argmax(dim=1).item()
+
+    print("Input: ", x.shape)
+    print("Activation: ", A.shape)
+    print("FC weights: ", model.fc.weight.shape)
+    print("Logits: ", logits.shape)
+    print("Predicted class:", c)
+
+    plt.imshow(x[0].detach().permute(1, 2, 0), cmap="gray")
+    plt.title("Sample")
+    plt.savefig("sample_visualization.png")
+    plt.close()
+
+    # visualization
+    fig, axes = plt.subplots(2, 4, figsize=(10, 5))
+
+    for k in range(4):
+        kernel = model.conv.weight[k, 0].detach()
+
+        axes[0, k].imshow(kernel, cmap="coolwarm")
+        axes[0, k].set_title(f"Kernel {k}")
+
+        axes[1, k].imshow(A[0, k].detach(), cmap="gray")
+        axes[1, k].set_title(f"Activation {k}")
+
+        axes[0, k].axis("off")
+        axes[1, k].axis("off")
+
+    plt.tight_layout()
+    plt.savefig("model_visualization.png")
+
 
 if __name__ == "__main__":
     main()
