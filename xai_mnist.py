@@ -160,7 +160,23 @@ def main() -> None:
     with torch.inference_mode(mode=True):
         logits, _ = model(X_test)
         y_pred = logits.argmax(dim=1)
-        print(classification_report(y_test, y_pred)) # accuracy: 1.00
+        print(classification_report(y_test, y_pred))
+    #               precision    recall  f1-score   support
+    #
+    #            0       0.59      0.66      0.62       980
+    #            1       0.89      0.96      0.92      1135
+    #            2       0.33      0.23      0.27      1032
+    #            3       0.40      0.56      0.47      1010
+    #            4       0.48      0.57      0.52       982
+    #            5       0.54      0.42      0.47       892
+    #            6       0.22      0.18      0.20       958
+    #            7       0.41      0.63      0.50      1028
+    #            8       0.38      0.44      0.41       974
+    #            9       0.44      0.06      0.10      1009
+    #
+    #     accuracy                           0.48     10000
+    #    macro avg       0.47      0.47      0.45     10000
+    # weighted avg       0.47      0.48      0.45     10000
 
     # logging
     print("=== SAMPLE - TAKEN FROM FIRST DATA OF X_test ===")
