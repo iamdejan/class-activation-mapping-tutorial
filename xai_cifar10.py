@@ -22,6 +22,14 @@ BatchedSingleInputTensor = Float[Tensor, "1 3 32 32"]
 ImageTensor = Float[Tensor, "32 32"]
 
 
+def find_last_convolution_layer(sequential: nn.Sequential) -> nn.Conv2d | None:
+    for i in reversed(range(len(sequential))):
+        layer = sequential[i]
+        if isinstance(layer, nn.Conv2d):
+            return cast(nn.Conv2d, layer)
+    return None
+
+
 class TinyCNN(nn.Module):
     def __init__(self, image_channels: int, num_classes: int) -> None:
         super().__init__()
@@ -268,7 +276,9 @@ def main() -> None:
     fig, axes = plt.subplots(2, CONVOLUTION_LAYER_CHANNELS[-1], figsize=(60, 5))
 
     for k in range(CONVOLUTION_LAYER_CHANNELS[-1]):
-        last_conv_layer = cast(nn.Conv2d, model.sequential[-2]) # TODO dejan: write utility function to find last conv2d layer
+        last_conv_layer = find_last_convolution_layer(model.sequential)
+        if not isinstance(last_conv_layer, nn.Conv2d):
+            raise TypeError("Expected model.sequential to have nn.Conv2d layer")
         kernel = last_conv_layer.weight[k, 0].detach()
 
         axes[0, k].imshow(kernel, cmap="coolwarm")
