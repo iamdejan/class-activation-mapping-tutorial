@@ -14,7 +14,7 @@ lint-fix = "ruff check . --fix"
 
 [tasks.xai]
 args = [
-    { arg = "dataset", choices = ["simple", "mnist"] }
+    { arg = "dataset", choices = ["simple", "mnist", "cifar10"] }
 ]
 cmd = "python3 xai_{{dataset}}.py"
 

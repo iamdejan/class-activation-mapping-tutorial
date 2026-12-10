@@ -26,8 +26,8 @@ Use Pixi to run it:
    ```
 where valid values for `{{ dataset }}` are:
 - `simple`: A simple dataset containing 16x16 horizontal or vertical white bar images.
-- `mnist`: WIP
-- `cifar10`: WIP
+- `mnist`: The famous handwritten digit dataset.
+- `cifar10`: A dataset containing colored images.
 
 ### Available Commands
 
