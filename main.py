@@ -14,6 +14,9 @@ DatasetYTensor = Int[Tensor, "n"]
 PredictionTensor = Float[Tensor, "b 2"]
 PredictionActivationTensor = Float[Tensor, "b 4 16 16"]
 
+BatchedInputTensor = Float[Tensor, "1 1 16 16"]
+ImageTensor = Float[Tensor, "16 16"]
+
 
 @jaxtyped(typechecker=beartype)
 def make_data(n: int) -> tuple[DatasetXTensor, DatasetYTensor]:
@@ -64,7 +67,7 @@ def normalize(t: Tensor):
 
 
 @jaxtyped(typechecker=beartype)
-def generate_cam(model: nn.Module, x: Float[Tensor, "1 1 16 16"]) -> Float[Tensor, "16 16"]:
+def generate_cam(model: nn.Module, x: BatchedInputTensor) -> ImageTensor:
     prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
     logits, A = prediction_tuple
     c = logits.argmax(dim=1).item()
@@ -72,7 +75,8 @@ def generate_cam(model: nn.Module, x: Float[Tensor, "1 1 16 16"]) -> Float[Tenso
     # Get the classification weights for class c
     w = model.fc.weight[c]
 
-    # Multiply each feature map by its weight
+    # Multiply each feature map by its weight.
+    # [:, None, None] is used for broadcasting, allowing element-wise multiplication
     weigted_A = w[:, None, None] * A[0]
 
     # Sum across the feature maps
@@ -80,7 +84,7 @@ def generate_cam(model: nn.Module, x: Float[Tensor, "1 1 16 16"]) -> Float[Tenso
 
 
 @jaxtyped(typechecker=beartype)
-def generate_gradcam(model: nn.Module, x: Float[Tensor, "1 1 16 16"]) -> Float[Tensor, "16 16"]:
+def generate_gradcam(model: nn.Module, x: BatchedInputTensor) -> ImageTensor:
     prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
     logits, A = prediction_tuple
     c = logits.argmax(dim=1).item()
@@ -93,14 +97,19 @@ def generate_gradcam(model: nn.Module, x: Float[Tensor, "1 1 16 16"]) -> Float[T
         outputs=score,
         inputs=A
     )[0]
+    print("G.shape:", G.shape) # torch.Size([1, 4, 16, 16])
 
-    # global average pooling of gradients
+    # Global average pooling of gradients.
+    # dim=(2,3) means 'calculate the average with respect to 2nd and 3rd shape'
+    # which is 16 pixels by 16 pixels.
+    # The resulting tensor will be an batched image tensor with batch size of 1.
     alpha = G.mean(dim=(2,3))[0]
 
-    # multiply each feature map by its weight
+    # Multiply each feature map by its weight.
+    # [:, None, None] is used for broadcasting, allowing element-wise multiplication
     weighted_A = alpha[:, None, None] * A[0]
 
-    # sum and apply relu
+    # Sum and apply ReLU
     return weighted_A.sum(dim=0).relu()
 
 
