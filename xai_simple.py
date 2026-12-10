@@ -93,6 +93,7 @@ def generate_gradcam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTens
 
     # Select the target class logic
     score = logits[0, c]
+    print("score:", score) # tensor(5.4229, grad_fn=<SelectBackward0>) 
 
     # Compute gradients of the score with respect to A
     G = torch.autograd.grad(
