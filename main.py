@@ -63,6 +63,47 @@ def normalize(t: Tensor):
     return (t - t.min()) / (t.max() - t.min() + 1e-9)
 
 
+@jaxtyped(typechecker=beartype)
+def generate_cam(model: nn.Module, x: Float[Tensor, "1 1 16 16"]) -> Float[Tensor, "16 16"]:
+    prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
+    logits, A = prediction_tuple
+    c = logits.argmax(dim=1).item()
+
+    # Get the classification weights for class c
+    w = model.fc.weight[c]
+
+    # Multiply each feature map by its weight
+    weigted_A = w[:, None, None] * A[0]
+
+    # Sum across the feature maps
+    return weigted_A.sum(dim=0)
+
+
+@jaxtyped(typechecker=beartype)
+def generate_gradcam(model: nn.Module, x: Float[Tensor, "1 1 16 16"]) -> Float[Tensor, "16 16"]:
+    prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
+    logits, A = prediction_tuple
+    c = logits.argmax(dim=1).item()
+
+    # Select the target class logic
+    score = logits[0, c]
+
+    # Compute gradients of the score with respect to A
+    G = torch.autograd.grad(
+        outputs=score,
+        inputs=A
+    )[0]
+
+    # global average pooling of gradients
+    alpha = G.mean(dim=(2,3))[0]
+
+    # multiply each feature map by its weight
+    weighted_A = alpha[:, None, None] * A[0]
+
+    # sum and apply relu
+    return weighted_A.sum(dim=0).relu()
+
+
 def main() -> None:
     # setup model
     torch.manual_seed(0)
@@ -174,39 +215,34 @@ def main() -> None:
         axes[1, k].imshow(A[0, k].detach(), cmap="gray")
         axes[1, k].set_title(f"Activation {k}")
 
-        axes[0, k].axis("off")
-        axes[1, k].axis("off")
+        for ax in axes:
+            ax[k].axis("off")
 
     plt.tight_layout()
     plt.savefig("model_visualization.png")
 
     # class activation mapping (CAM)
-    prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
-    logits, A = prediction_tuple
-    c = logits.argmax(dim=1).item()
-
-    # Get the classification weights for class c
-    w = model.fc.weight[c]
-
-    # Multiply each feature map by its weight
-    weigted_A = w[:, None, None] * A[0]
-
-    # Sum across the feature maps
-    cam = weigted_A.sum(dim=0)
+    cam = generate_cam(model, x)
+    gradcam = generate_gradcam(model, x)
 
     # visualize
     image = x[0, 0].detach()
 
     # apply ReLU to CAM for a fair comparison
     cam_heatmap = normalize(cam.relu())
+    gradcam_heatmap = normalize(gradcam.relu())
     fig, axes = plt.subplots(1, 3, figsize=(10, 4))
 
     axes[0].imshow(image, cmap="gray")
     axes[0].set_title("Input")
 
     axes[1].imshow(image, cmap="gray")
-    axes[1].imshow(cam_heatmap, cmap="jet", alpha=0.6)
+    axes[1].imshow(cam_heatmap, cmap="jet", alpha=0.5)
     axes[1].set_title("CAM")
+
+    axes[2].imshow(image, cmap="gray")
+    axes[2].imshow(gradcam_heatmap, cmap="jet", alpha=0.5)
+    axes[2].set_title("Grad-CAM")
 
     for ax in axes:
         ax.axis("off")
