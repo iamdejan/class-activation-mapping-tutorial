@@ -9,15 +9,18 @@ platforms = [
 version = "0.1.0"
 
 [tasks]
-start = "python3 main.py"
-test = "pytest tests/ -v"
 lint-ci = "ruff check ."
 lint-fix = "ruff check . --fix"
+
+[tasks.xai]
+args = [
+    { arg = "dataset", choices = ["simple"] }
+]
+cmd = "python3 xai_{{dataset}}.py"
 
 [dependencies]
 python = ">=3.13,<3.14"
 ruff = ">=0.15.5,<0.16"
-pytest = ">=9.0.2,<10"
 pre-commit = ">=4.5.1,<5"
 matplotlib = ">=3.11.2,<4"
 jaxtyping = ">=0.3.11,<0.4"
