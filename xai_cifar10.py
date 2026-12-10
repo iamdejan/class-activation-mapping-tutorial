@@ -225,12 +225,6 @@ def main() -> None:
     print(A.mean(dim=(2, 3)).detach())
     print()
 
-    print("FC weights:")
-    # tensor([-0.3798,  0.3490,  0.1767,  1.3350,  0.1499,  0.0546,  0.9960, -2.5929,
-    #          1.0885, -0.8292])
-    print(model.fc.bias.detach())
-    print()
-
     print("Logits:")
     # tensor([[-0.8771, -4.8035,  0.6461,  1.0957,  0.4465,  0.3629,  2.6698, -2.1621,
     #          -0.6483, -3.6389]])
@@ -325,6 +319,7 @@ def main() -> None:
     axes[2].imshow(cam_heatmap, cmap="jet", alpha=0.5, vmin=0, vmax=1)
     axes[2].set_title("CAM + ReLU")
 
+    axes[3].imshow(image)
     axes[3].imshow(gradcam_heatmap, cmap="jet", alpha=0.5, vmin=0, vmax=1)
     axes[3].set_title("Grad-CAM")
 
