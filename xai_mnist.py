@@ -203,7 +203,7 @@ def main() -> None:
     b = model.fc.bias
     manual_logits = F @ W.T + b
     print("Manually calculated logits:")
-    print(manual_logits.detach()) # tensor([[-7.2631, -2.4791, -2.5281, -2.7069, -3.1382, -3.1411, -2.4648, -0.6552, 3.5717, -1.9251]])
+    print(manual_logits.detach()) # tensor([[-7.2631, -2.4791, -2.5281, -2.7069, -3.1382, -3.1411, -2.4648, -0.6552, -3.5717, -1.9251]])
     print()
 
     print("Are both logits equivalent?")
