@@ -4,14 +4,11 @@ import torch
 from torch import Tensor, nn
 import matplotlib.pyplot as plt
 from beartype import beartype
-from jaxtyping import Float, Int, jaxtyped
+from jaxtyping import Float, jaxtyped
 from sklearn.metrics import classification_report
 from torch.utils.data import DataLoader, TensorDataset
 from torchvision.datasets import MNIST
 
-
-DatasetXTensor = Float[Tensor, "n 1 28 28"]
-DatasetYTensor = Int[Tensor, "n"]
 
 PredictionTensor = Float[Tensor, "b 10"]
 PredictionActivationTensor = Float[Tensor, "b 8 28 28"]
