@@ -42,8 +42,8 @@ class TinyCNN(nn.Module):
 
     @jaxtyped(typechecker=beartype)
     def forward(self, x: BatchedInputTensor) -> tuple[PredictionTensor, PredictionActivationTensor]:
-        x: Tensor = self.conv1(x).relu()
-        A: PredictionActivationTensor = self.conv2(x).relu()
+        conv1_result = self.conv1(x).relu()
+        A: PredictionActivationTensor = self.conv2(conv1_result).relu()
 
         pooled: Tensor = A.mean(dim=(2, 3))
         logits: PredictionTensor = self.fc(pooled)
@@ -60,10 +60,14 @@ def normalize(t: Tensor):
 def generate_cam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTensor:
     prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
     logits, A = prediction_tuple
-    c = logits.argmax(dim=1).item()
+    c = int(logits.argmax(dim=1).item())
+
+    fc = model.fc
+    if not isinstance(fc, nn.Linear):
+        raise TypeError(f"Expected model.fc to be nn.Linear, got {type(fc).__name__}")
 
     # Get the classification weights for class c
-    w = model.fc.weight[c]
+    w = fc.weight[c]
 
     # Multiply each feature map by its weight.
     # [:, None, None] is used for broadcasting, allowing element-wise multiplication
@@ -77,7 +81,7 @@ def generate_cam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTensor:
 def generate_gradcam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTensor:
     prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
     logits, A = prediction_tuple
-    c = logits.argmax(dim=1).item()
+    c = int(logits.argmax(dim=1).item())
 
     # Select the target class logic
     score = logits[0, c]
