@@ -14,7 +14,7 @@ DatasetXTensor = Float[Tensor, "n 1 28 28"]
 DatasetYTensor = Int[Tensor, "n"]
 
 PredictionTensor = Float[Tensor, "b 10"]
-PredictionActivationTensor = Float[Tensor, "b 4 28 28"]
+PredictionActivationTensor = Float[Tensor, "b 8 28 28"]
 
 BatchedInputTensor = Float[Tensor, "b 1 28 28"]
 BatchedSingleInputTensor = Float[Tensor, "1 1 28 28"]
@@ -25,19 +25,25 @@ class TinyCNN(nn.Module):
     def __init__(self, num_classes: int) -> None:
         super().__init__()
 
-        self.conv = nn.Conv2d(
+        self.conv1 = nn.Conv2d(
             in_channels=1,
             out_channels=4,
             kernel_size=3,
             padding=1
         )
-        self.fc = nn.Linear(4, num_classes, dtype=torch.float32)
+        self.conv2 = nn.Conv2d(
+            in_channels=4,
+            out_channels=8,
+            kernel_size=3,
+            padding=1
+        )
+        self.fc = nn.Linear(8, num_classes, dtype=torch.float32)
 
 
     @jaxtyped(typechecker=beartype)
     def forward(self, x: BatchedInputTensor) -> tuple[PredictionTensor, PredictionActivationTensor]:
-        conv_result: Tensor = self.conv(x)
-        A: PredictionActivationTensor = conv_result.relu()
+        x: Tensor = self.conv1(x).relu()
+        A: PredictionActivationTensor = self.conv2(x).relu()
 
         pooled: Tensor = A.mean(dim=(2, 3))
         logits: PredictionTensor = self.fc(pooled)
@@ -75,13 +81,14 @@ def generate_gradcam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTens
 
     # Select the target class logic
     score = logits[0, c]
+    print("score:", score) # tensor(3.1583, grad_fn=<SelectBackward0>)
 
     # Compute gradients of the score with respect to A
     G = torch.autograd.grad(
         outputs=score,
         inputs=A
     )[0]
-    print("G.shape:", G.shape) # torch.Size([1, 4, 28, 28])
+    print("G.shape:", G.shape) # torch.Size([1, 8, 28, 28])
 
     # Global average pooling of gradients.
     # dim=(2,3) means 'calculate the average with respect to 2nd and 3rd shape'
@@ -131,7 +138,7 @@ def main() -> None:
     )
 
     model = TinyCNN(10)
-    print(sum(p.numel() for p in model.parameters())) # 90
+    print(sum(p.numel() for p in model.parameters())) # 426
 
     # train model
     optimizer = torch.optim.Adam(
@@ -142,7 +149,7 @@ def main() -> None:
     
     model.train()
 
-    for epoch in range(100):
+    for epoch in range(60):
         for x, y in loader:
             logits, _ = model(x)
 
@@ -162,21 +169,21 @@ def main() -> None:
         y_pred = logits.argmax(dim=1)
         print(classification_report(y_test, y_pred))
     #               precision    recall  f1-score   support
-    #
-    #            0       0.59      0.66      0.62       980
-    #            1       0.89      0.96      0.92      1135
-    #            2       0.33      0.23      0.27      1032
-    #            3       0.40      0.56      0.47      1010
-    #            4       0.48      0.57      0.52       982
-    #            5       0.54      0.42      0.47       892
-    #            6       0.22      0.18      0.20       958
-    #            7       0.41      0.63      0.50      1028
-    #            8       0.38      0.44      0.41       974
-    #            9       0.44      0.06      0.10      1009
-    #
-    #     accuracy                           0.48     10000
-    #    macro avg       0.47      0.47      0.45     10000
-    # weighted avg       0.47      0.48      0.45     10000
+
+    #            0       0.74      0.76      0.75       980
+    #            1       0.93      0.93      0.93      1135
+    #            2       0.48      0.72      0.58      1032
+    #            3       0.82      0.90      0.86      1010
+    #            4       0.57      0.62      0.59       982
+    #            5       0.64      0.30      0.41       892
+    #            6       0.79      0.78      0.79       958
+    #            7       0.81      0.74      0.78      1028
+    #            8       0.63      0.48      0.54       974
+    #            9       0.56      0.61      0.58      1009
+
+    #     accuracy                           0.69     10000
+    #    macro avg       0.70      0.68      0.68     10000
+    # weighted avg       0.70      0.69      0.69     10000
 
     # logging
     print("=== SAMPLE - TAKEN FROM FIRST DATA OF X_test ===")
@@ -187,26 +194,30 @@ def main() -> None:
     c = logits.argmax(dim=1).item()
 
     print("Input:", x.shape) # torch.Size([1, 1, 28, 28])
-    print("Activation:", A.shape) # torch.Size([1, 4, 28, 28])
-    print("FC weights:", model.fc.weight.shape) # torch.Size([10, 4])
+    print("Activation (last layer):", A.shape) # torch.Size([1, 8, 28, 28])
+    print("FC weights:", model.fc.weight.shape) # torch.Size([10, 8])
     print("Logits:", logits.shape) # torch.Size([1, 10])
     print("Predicted class:", c) # 7
     print()
 
     print("Pooled activations:")
-    print(A.mean(dim=(2, 3)).detach()) # tensor([[5.8861, 8.4613, 7.0782, 0.4574]])
+    # tensor([[23.9077,  4.3571,  0.0000,  0.0000,  0.0000,  8.0535,  0.0000, 10.0187]])
+    print(A.mean(dim=(2, 3)).detach())
     print()
 
     print("FC weights:")
-    print(model.fc.bias.detach()) # tensor([ 0.1087, -2.4266,  1.5706,  1.7150, -1.9630,  2.5615, -0.8104, -0.4936, -0.8967, -1.5009])
+    # tensor([ 5.5205, -5.2427,  0.7168,  0.1865,  4.2009,  1.2715,  0.6608, -4.2899, -0.0901, -4.6202])
+    print(model.fc.bias.detach())
     print()
 
     print("Logits:")
-    print(logits.detach()) # tensor([[-7.2631, -2.4791, -2.5281, -2.7069, -3.1382, -3.1411, -2.4648, -0.6552, -3.5717, -1.9251]])
+    # tensor([[-10.1112,  -5.9690,  -0.7042,   0.5425,  -2.0266,  -1.7834, -13.7271, 3.1583, -4.3038, 0.3058]])
+    print(logits.detach())
     print()
 
     print("Class probabilities:")
-    print(logits.softmax(dim=1).detach()) # tensor([[0.0006, 0.0765, 0.0728, 0.0609, 0.0396, 0.0394, 0.0776, 0.4739, 0.0256, 0.1331]])
+    # tensor([[1.4815e-06, 9.3250e-05, 1.8035e-02, 6.2738e-02, 4.8062e-03, 6.1294e-03, 3.9841e-08, 8.5819e-01, 4.9299e-04, 4.9518e-02]])
+    print(logits.softmax(dim=1).detach())
     print()
 
     print("Ground-truth class:")
@@ -219,7 +230,8 @@ def main() -> None:
     b = model.fc.bias
     manual_logits = F @ W.T + b
     print("Manually calculated logits:")
-    print(manual_logits.detach()) # tensor([[-7.2631, -2.4791, -2.5281, -2.7069, -3.1382, -3.1411, -2.4648, -0.6552, -3.5717, -1.9251]])
+    # tensor([[-10.1112,  -5.9690,  -0.7042,   0.5425,  -2.0266,  -1.7834, -13.7271, 3.1583,  -4.3038,   0.3058]])
+    print(manual_logits.detach())
     print()
 
     print("Are both logits equivalent?")
@@ -241,7 +253,7 @@ def main() -> None:
     fig, axes = plt.subplots(2, 4, figsize=(10, 5))
 
     for k in range(4):
-        kernel = model.conv.weight[k, 0].detach()
+        kernel = model.conv2.weight[k, 0].detach()
 
         axes[0, k].imshow(kernel, cmap="coolwarm")
         axes[0, k].set_title(f"Kernel {k}")
