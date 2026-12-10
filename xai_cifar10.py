@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 import torch
 from torch import Tensor, nn
@@ -10,8 +11,11 @@ from torch.utils.data import DataLoader, TensorDataset
 from torchvision.datasets import CIFAR10
 
 
+CONVOLUTION_LAYER_CHANNELS = [4, 8, 16]
+
+
 PredictionTensor = Float[Tensor, "b 10"]
-PredictionActivationTensor = Float[Tensor, "b 8 32 32"]
+PredictionActivationTensor = Float[Tensor, "b 16 32 32"]
 
 BatchedInputTensor = Float[Tensor, "b 3 32 32"]
 BatchedSingleInputTensor = Float[Tensor, "1 3 32 32"]
@@ -19,29 +23,32 @@ ImageTensor = Float[Tensor, "32 32"]
 
 
 class TinyCNN(nn.Module):
-    def __init__(self, num_classes: int) -> None:
+    def __init__(self, image_channels: int, num_classes: int) -> None:
         super().__init__()
 
-        self.conv1 = nn.Conv2d(
-            in_channels=3,
-            out_channels=4,
-            kernel_size=3,
-            padding=1
-        )
-        self.conv2 = nn.Conv2d(
-            in_channels=4,
-            out_channels=8,
-            kernel_size=3,
-            padding=1
-        )
-        self.fc = nn.Linear(8, num_classes, dtype=torch.float32)
+        seq: list[nn.Module] = []
+        for channel in CONVOLUTION_LAYER_CHANNELS:
+            if len(seq) == 0:
+                in_ch = image_channels
+            else:
+                in_ch = cast(int, seq[-2].out_channels)
+            out_ch = channel
+            conv = nn.Conv2d(
+                in_channels=in_ch,
+                out_channels=out_ch,
+                kernel_size=3,
+                padding=1
+            )
+            seq.append(conv)
+            seq.append(nn.ReLU())
+        self.sequential: nn.Sequential = nn.Sequential(*seq)
+
+        self.fc = nn.Linear(CONVOLUTION_LAYER_CHANNELS[-1], num_classes, dtype=torch.float32)
 
 
     @jaxtyped(typechecker=beartype)
     def forward(self, x: BatchedInputTensor) -> tuple[PredictionTensor, PredictionActivationTensor]:
-        conv1_result = self.conv1(x).relu()
-        A: PredictionActivationTensor = self.conv2(conv1_result).relu()
-
+        A: PredictionActivationTensor = self.sequential(x)
         pooled: Tensor = A.mean(dim=(2, 3))
         logits: PredictionTensor = self.fc(pooled)
         return logits, A
@@ -139,7 +146,7 @@ def main() -> None:
         shuffle=True,
     )
 
-    model = TinyCNN(10)
+    model = TinyCNN(int(X_train.shape[1]), 10)
     model = model.to(device)
     print(sum(p.numel() for p in model.parameters())) # 426
 
@@ -253,10 +260,11 @@ def main() -> None:
     plt.close()
 
     # model visualization
-    fig, axes = plt.subplots(2, 8, figsize=(10, 5))
+    fig, axes = plt.subplots(2, CONVOLUTION_LAYER_CHANNELS[-1], figsize=(60, 5))
 
-    for k in range(8):
-        kernel = model.conv2.weight[k, 0].detach()
+    for k in range(CONVOLUTION_LAYER_CHANNELS[-1]):
+        last_conv_layer = cast(nn.Conv2d, model.sequential[-2]) # TODO dejan: write utility function to find last conv2d layer
+        kernel = last_conv_layer.weight[k, 0].detach()
 
         axes[0, k].imshow(kernel, cmap="coolwarm")
         axes[0, k].set_title(f"Kernel {k}")
