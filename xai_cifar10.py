@@ -148,7 +148,7 @@ def main() -> None:
 
     model = TinyCNN(int(X_train.shape[1]), 10)
     model = model.to(device)
-    print(sum(p.numel() for p in model.parameters())) # 426
+    print(sum(p.numel() for p in model.parameters())) # 1746
 
     # train model
     optimizer = torch.optim.Adam(
@@ -180,20 +180,20 @@ def main() -> None:
         print(classification_report(y_test, y_pred))
     #               precision    recall  f1-score   support
 
-    #            0       0.38      0.43      0.40      1000
-    #            1       0.45      0.48      0.46      1000
-    #            2       0.31      0.23      0.27      1000
-    #            3       0.26      0.20      0.23      1000
-    #            4       0.39      0.32      0.35      1000
-    #            5       0.39      0.45      0.42      1000
-    #            6       0.41      0.57      0.48      1000
-    #            7       0.47      0.46      0.46      1000
-    #            8       0.48      0.56      0.51      1000
-    #            9       0.44      0.35      0.39      1000
+    #            0       0.55      0.58      0.56      1000
+    #            1       0.70      0.48      0.57      1000
+    #            2       0.42      0.29      0.34      1000
+    #            3       0.30      0.38      0.34      1000
+    #            4       0.46      0.44      0.45      1000
+    #            5       0.40      0.52      0.45      1000
+    #            6       0.70      0.50      0.58      1000
+    #            7       0.58      0.54      0.55      1000
+    #            8       0.56      0.62      0.59      1000
+    #            9       0.54      0.70      0.61      1000
 
-    #     accuracy                           0.40     10000
-    #    macro avg       0.40      0.40      0.40     10000
-    # weighted avg       0.40      0.40      0.40     10000
+    #     accuracy                           0.50     10000
+    #    macro avg       0.52      0.50      0.50     10000
+    # weighted avg       0.52      0.50      0.50     10000
 
     # logging
     print("=== SAMPLE - TAKEN FROM FIRST DATA OF X_test ===")
@@ -204,29 +204,33 @@ def main() -> None:
     c = logits.argmax(dim=1).item()
 
     print("Input:", x.shape) # torch.Size([1, 3, 32, 32])
-    print("Activation (last layer):", A.shape) # torch.Size([1, 8, 32, 32])
-    print("FC weights:", model.fc.weight.shape) # torch.Size([10, 8])
+    print("Activation (last layer):", A.shape) # torch.Size([1, 16, 32, 32])
+    print("FC weights:", model.fc.weight.shape) # torch.Size([10, 16])
     print("Logits:", logits.shape) # torch.Size([1, 10])
-    print("Predicted class:", c) # 5
+    print("Predicted class:", c) # 3
     print()
 
     print("Pooled activations:")
-    # tensor([[4.6030, 1.6440, 0.0114, 2.2470, 1.6810, 0.0000, 2.4614, 1.4341]])
+    # tensor([[0.0000, 3.0010, 2.3970, 0.0000, 2.4968, 0.0000, 8.9514, 0.0000, 0.6190,
+    #          1.1447, 0.0000, 2.1318, 0.0000, 0.3907, 2.6351, 1.4644]])
     print(A.mean(dim=(2, 3)).detach())
     print()
 
     print("FC weights:")
-    # tensor([-1.5270,  0.7000, -0.7030,  2.2436, -0.2601,  1.9496,  0.5428, -2.2960, 0.6563, -1.6586])
+    # tensor([ 0.2726,  0.5772, -0.1346,  0.6322,  0.8312, -0.5549,  0.7263, -1.5879,
+    #         -0.2403, -0.4426])
     print(model.fc.bias.detach())
     print()
 
     print("Logits:")
-    # tensor([[-2.2216, -2.7459, -0.8583, -0.2676, -1.1598, -0.2276, -2.4852, -1.4055, -3.3737, -2.4930]])
+    # tensor([[-1.0824, -2.2008, -0.4575,  0.1634, -1.7387,  0.0869, -2.4308, -2.3687,
+    #          -1.7672, -3.0195]])
     print(logits.detach())
     print()
 
     print("Class probabilities:")
-    # tensor([[0.0372, 0.0220, 0.1453, 0.2623, 0.1075, 0.2730, 0.0286, 0.0841, 0.0117, 0.0283]])
+    # tensor([[0.0863, 0.0282, 0.1611, 0.2998, 0.0447, 0.2777, 0.0224, 0.0238, 0.0435,
+    #          0.0124]])
     print(logits.softmax(dim=1).detach())
     print()
 
@@ -240,7 +244,8 @@ def main() -> None:
     b = model.fc.bias
     manual_logits = F @ W.T + b
     print("Manually calculated logits:")
-    # tensor([[-2.2216, -2.7459, -0.8583, -0.2676, -1.1598, -0.2276, -2.4852, -1.4055, -3.3737, -2.4930]])
+    # tensor([[-1.0824, -2.2008, -0.4575,  0.1634, -1.7387,  0.0869, -2.4308, -2.3687,
+    #          -1.7672, -3.0195]])
     print(manual_logits.detach())
     print()
 
