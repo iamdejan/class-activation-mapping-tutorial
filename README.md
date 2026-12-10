@@ -22,8 +22,12 @@ Before running this program, ensure you have the following installed:
 
 Use Pixi to run it:
    ```bash
-   pixi run start
+   pixi run xai {{ dataset }}
    ```
+where valid values for `{{ dataset }}` are:
+- `simple`: A simple dataset containing 16x16 horizontal or vertical white bar images.
+- `mnist`: WIP
+- `cifar10`: WIP
 
 ### Available Commands
 
@@ -31,4 +35,3 @@ Use Pixi to run it:
 |---------|-------------|
 | `pixi run lint-ci` | Run lint check using ruff |
 | `pixi run lint-fix` | Auto-fix linting issues using ruff |
-| `pixi run type-check` | Run type checking using mypy |

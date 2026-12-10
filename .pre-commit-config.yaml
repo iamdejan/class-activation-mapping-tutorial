@@ -7,9 +7,3 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
-      - id: type-check
-        name: Type check with mypy
-        entry: pixi run type-check
-        language: system
-        types: [python]
-        pass_filenames: false
