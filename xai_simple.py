@@ -117,8 +117,9 @@ def generate_gradcam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTens
 
 
 def main() -> None:
-    # setup model
+    # setup
     torch.manual_seed(0)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     X_train, y_train = make_data(1024)
     X_test, y_test = make_data(256)
 
@@ -135,6 +136,7 @@ def main() -> None:
     )
 
     model = TinyCNN(2)
+    model = model.to(device)
     print(sum(p.numel() for p in model.parameters())) # 50
 
     # train model

@@ -105,8 +105,9 @@ def generate_gradcam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTens
 
 
 def main() -> None:
-    # setup model
+    # setup
     torch.manual_seed(0)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     # download dataset
     Path("./data").mkdir(parents=True, exist_ok=True)
@@ -138,6 +139,7 @@ def main() -> None:
     )
 
     model = TinyCNN(10)
+    model = model.to(device)
     print(sum(p.numel() for p in model.parameters())) # 426
 
     # train model
@@ -250,9 +252,9 @@ def main() -> None:
     plt.close()
 
     # model visualization
-    fig, axes = plt.subplots(2, 4, figsize=(10, 5))
+    fig, axes = plt.subplots(2, 8, figsize=(10, 5))
 
-    for k in range(4):
+    for k in range(8):
         kernel = model.conv2.weight[k, 0].detach()
 
         axes[0, k].imshow(kernel, cmap="coolwarm")
