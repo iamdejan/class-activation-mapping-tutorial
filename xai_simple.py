@@ -1,10 +1,11 @@
+from pathlib import Path
+
 import torch
 from torch import Tensor, nn
 import matplotlib.pyplot as plt
 from beartype import beartype
 from jaxtyping import Float, Int, jaxtyped
 from sklearn.metrics import classification_report
-
 from torch.utils.data import DataLoader, TensorDataset
 
 
@@ -14,7 +15,8 @@ DatasetYTensor = Int[Tensor, "n"]
 PredictionTensor = Float[Tensor, "b 2"]
 PredictionActivationTensor = Float[Tensor, "b 4 16 16"]
 
-BatchedInputTensor = Float[Tensor, "1 1 16 16"]
+BatchedInputTensor = Float[Tensor, "b 1 16 16"]
+BatchedSingleInputTensor = Float[Tensor, "1 1 16 16"]
 ImageTensor = Float[Tensor, "16 16"]
 
 
@@ -38,7 +40,7 @@ def make_data(n: int) -> tuple[DatasetXTensor, DatasetYTensor]:
 
 
 class TinyCNN(nn.Module):
-    def __init__(self) -> None:
+    def __init__(self, num_classes: int) -> None:
         super().__init__()
 
         self.conv = nn.Conv2d(
@@ -47,11 +49,11 @@ class TinyCNN(nn.Module):
             kernel_size=3,
             padding=1
         )
-        self.fc = nn.Linear(4, 2, dtype=torch.float32)
+        self.fc = nn.Linear(4, num_classes, dtype=torch.float32)
 
 
     @jaxtyped(typechecker=beartype)
-    def forward(self, x) -> tuple[PredictionTensor, PredictionActivationTensor]:
+    def forward(self, x: BatchedInputTensor) -> tuple[PredictionTensor, PredictionActivationTensor]:
         conv_result: Tensor = self.conv(x)
         A: PredictionActivationTensor = conv_result.relu()
 
@@ -67,7 +69,7 @@ def normalize(t: Tensor):
 
 
 @jaxtyped(typechecker=beartype)
-def generate_cam(model: nn.Module, x: BatchedInputTensor) -> ImageTensor:
+def generate_cam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTensor:
     prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
     logits, A = prediction_tuple
     c = logits.argmax(dim=1).item()
@@ -84,13 +86,14 @@ def generate_cam(model: nn.Module, x: BatchedInputTensor) -> ImageTensor:
 
 
 @jaxtyped(typechecker=beartype)
-def generate_gradcam(model: nn.Module, x: BatchedInputTensor) -> ImageTensor:
+def generate_gradcam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTensor:
     prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
     logits, A = prediction_tuple
     c = logits.argmax(dim=1).item()
 
     # Select the target class logic
     score = logits[0, c]
+    print("score:", score) # tensor(5.4229, grad_fn=<SelectBackward0>) 
 
     # Compute gradients of the score with respect to A
     G = torch.autograd.grad(
@@ -114,10 +117,17 @@ def generate_gradcam(model: nn.Module, x: BatchedInputTensor) -> ImageTensor:
 
 
 def main() -> None:
-    # setup model
+    # setup
     torch.manual_seed(0)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     X_train, y_train = make_data(1024)
     X_test, y_test = make_data(256)
+
+    print("X_train.shape:", X_train.shape) # torch.Size([1024, 1, 16, 16])
+    print("X_test.shape:", X_test.shape) # torch.Size([256, 1, 16, 16])
+
+    print("y_train.shape:", y_train.shape) # torch.Size([1024])
+    print("y_test.shape:", y_test.shape) # torch.Size([256])
 
     loader = DataLoader(
         TensorDataset(X_train, y_train),
@@ -125,7 +135,8 @@ def main() -> None:
         shuffle=True
     )
 
-    model = TinyCNN()
+    model = TinyCNN(2)
+    model = model.to(device)
     print(sum(p.numel() for p in model.parameters())) # 50
 
     # train model
@@ -188,8 +199,8 @@ def main() -> None:
     print(logits.softmax(dim=1).detach()) # tensor([[9.9997e-01, 2.9223e-05]])
     print()
 
-    print("Ground-truth class:") # 0
-    print(y_test[0].item())
+    print("Ground-truth class:")
+    print(y_test[0].item()) # 0
     print()
 
     # manual reconstruction of logits
@@ -204,12 +215,16 @@ def main() -> None:
     print("Are both logits equivalent?")
     print(torch.allclose(logits, manual_logits)) # True
 
+    # create directory for visualization images
+    directory = "./xai/simple"
+    Path(directory).mkdir(parents=True, exist_ok=True)
+
     # sample visualization
     plt.imshow(x[0].detach().permute(1, 2, 0), cmap="gray")
     plt.title("Sample")
     plt.axis("off")
     plt.tight_layout()
-    plt.savefig("sample_visualization.png")
+    plt.savefig(f"{directory}/sample_visualization.png")
     plt.close()
 
     # model visualization
@@ -228,7 +243,7 @@ def main() -> None:
             ax[k].axis("off")
 
     plt.tight_layout()
-    plt.savefig("model_visualization.png")
+    plt.savefig(f"{directory}/model_visualization.png")
 
     # class activation mapping (CAM)
     cam = generate_cam(model, x)
@@ -257,7 +272,7 @@ def main() -> None:
         ax.axis("off")
 
     plt.tight_layout()
-    plt.savefig("cam_visualization.png")
+    plt.savefig(f"{directory}/cam_visualization.png")
 
 
 if __name__ == "__main__":
