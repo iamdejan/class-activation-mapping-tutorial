@@ -45,7 +45,8 @@ class TinyCNN(nn.Module):
                 in_channels=in_ch,
                 out_channels=out_ch,
                 kernel_size=3,
-                padding=1
+                padding=1,
+                padding_mode="reflect"
             )
             seq.append(conv)
             seq.append(nn.ReLU())
@@ -97,14 +98,14 @@ def generate_gradcam(model: nn.Module, x: BatchedSingleInputTensor) -> ImageTens
 
     # Select the target class logic
     score = logits[0, c]
-    print("score:", score) # tensor(-0.2276, grad_fn=<SelectBackward0>)
+    print("score:", score) # tensor(2.6698, grad_fn=<SelectBackward0>)
 
     # Compute gradients of the score with respect to A
     G = torch.autograd.grad(
         outputs=score,
         inputs=A
     )[0]
-    print("G.shape:", G.shape) # torch.Size([1, 8, 32, 32])
+    print("G.shape:", G.shape) # torch.Size([1, 16, 32, 32])
 
     # Global average pooling of gradients.
     # dim=(2,3) means 'calculate the average with respect to 2nd and 3rd shape'
@@ -188,20 +189,20 @@ def main() -> None:
         print(classification_report(y_test, y_pred))
     #               precision    recall  f1-score   support
 
-    #            0       0.55      0.58      0.56      1000
-    #            1       0.70      0.48      0.57      1000
-    #            2       0.42      0.29      0.34      1000
-    #            3       0.30      0.38      0.34      1000
-    #            4       0.46      0.44      0.45      1000
-    #            5       0.40      0.52      0.45      1000
-    #            6       0.70      0.50      0.58      1000
-    #            7       0.58      0.54      0.55      1000
-    #            8       0.56      0.62      0.59      1000
-    #            9       0.54      0.70      0.61      1000
+    #            0       0.52      0.62      0.57      1000
+    #            1       0.69      0.63      0.66      1000
+    #            2       0.47      0.41      0.44      1000
+    #            3       0.37      0.22      0.27      1000
+    #            4       0.46      0.52      0.49      1000
+    #            5       0.44      0.55      0.49      1000
+    #            6       0.62      0.63      0.63      1000
+    #            7       0.60      0.56      0.58      1000
+    #            8       0.60      0.61      0.61      1000
+    #            9       0.61      0.66      0.63      1000
 
-    #     accuracy                           0.50     10000
-    #    macro avg       0.52      0.50      0.50     10000
-    # weighted avg       0.52      0.50      0.50     10000
+    #     accuracy                           0.54     10000
+    #    macro avg       0.54      0.54      0.54     10000
+    # weighted avg       0.54      0.54      0.54     10000
 
     # logging
     print("=== SAMPLE - TAKEN FROM FIRST DATA OF X_test ===")
@@ -215,30 +216,30 @@ def main() -> None:
     print("Activation (last layer):", A.shape) # torch.Size([1, 16, 32, 32])
     print("FC weights:", model.fc.weight.shape) # torch.Size([10, 16])
     print("Logits:", logits.shape) # torch.Size([1, 10])
-    print("Predicted class:", c) # 3
+    print("Predicted class:", c) # 6
     print()
 
     print("Pooled activations:")
-    # tensor([[0.0000, 3.0010, 2.3970, 0.0000, 2.4968, 0.0000, 8.9514, 0.0000, 0.6190,
-    #          1.1447, 0.0000, 2.1318, 0.0000, 0.3907, 2.6351, 1.4644]])
+    # tensor([[1.9065, 0.0000, 3.0696, 0.8215, 5.2269, 0.6880, 4.1063, 0.0000, 2.2342,
+    #          0.0000, 0.0000, 1.2802, 0.1199, 0.5428, 2.4054, 0.0000]])
     print(A.mean(dim=(2, 3)).detach())
     print()
 
     print("FC weights:")
-    # tensor([ 0.2726,  0.5772, -0.1346,  0.6322,  0.8312, -0.5549,  0.7263, -1.5879,
-    #         -0.2403, -0.4426])
+    # tensor([-0.3798,  0.3490,  0.1767,  1.3350,  0.1499,  0.0546,  0.9960, -2.5929,
+    #          1.0885, -0.8292])
     print(model.fc.bias.detach())
     print()
 
     print("Logits:")
-    # tensor([[-1.0824, -2.2008, -0.4575,  0.1634, -1.7387,  0.0869, -2.4308, -2.3687,
-    #          -1.7672, -3.0195]])
+    # tensor([[-0.8771, -4.8035,  0.6461,  1.0957,  0.4465,  0.3629,  2.6698, -2.1621,
+    #          -0.6483, -3.6389]])
     print(logits.detach())
     print()
 
     print("Class probabilities:")
-    # tensor([[0.0863, 0.0282, 0.1611, 0.2998, 0.0447, 0.2777, 0.0224, 0.0238, 0.0435,
-    #          0.0124]])
+    # tensor([[1.7757e-02, 3.5009e-04, 8.1455e-02, 1.2770e-01, 6.6716e-02, 6.1362e-02,
+    #          6.1631e-01, 4.9126e-03, 2.2323e-02, 1.1219e-03]])
     print(logits.softmax(dim=1).detach())
     print()
 
@@ -252,8 +253,8 @@ def main() -> None:
     b = model.fc.bias
     manual_logits = F @ W.T + b
     print("Manually calculated logits:")
-    # tensor([[-1.0824, -2.2008, -0.4575,  0.1634, -1.7387,  0.0869, -2.4308, -2.3687,
-    #          -1.7672, -3.0195]])
+    # tensor([[-0.8771, -4.8035,  0.6461,  1.0957,  0.4465,  0.3629,  2.6698, -2.1621,
+    #          -0.6483, -3.6389]])
     print(manual_logits.detach())
     print()
 
@@ -275,16 +276,21 @@ def main() -> None:
     # model visualization
     fig, axes = plt.subplots(2, CONVOLUTION_LAYER_CHANNELS[-1], figsize=(60, 5))
 
-    for k in range(CONVOLUTION_LAYER_CHANNELS[-1]):
-        last_conv_layer = find_last_convolution_layer(model.sequential)
-        if not isinstance(last_conv_layer, nn.Conv2d):
-            raise TypeError("Expected model.sequential to have nn.Conv2d layer")
-        kernel = last_conv_layer.weight[k, 0].detach()
+    last_conv_layer = find_last_convolution_layer(model.sequential)
+    if not isinstance(last_conv_layer, nn.Conv2d):
+        raise TypeError("Expected model.sequential to have nn.Conv2d layer")
 
-        axes[0, k].imshow(kernel, cmap="coolwarm")
+    all_weights = last_conv_layer.weight.detach()
+    weight_max = all_weights.abs().max().item()
+    activation_max = max(A.max().item(), 1e-8)
+
+    for k in range(CONVOLUTION_LAYER_CHANNELS[-1]):
+        kernel = last_conv_layer.weight[k, 0].detach().cpu()
+
+        axes[0, k].imshow(kernel, cmap="coolwarm", vmin=-weight_max, vmax=weight_max)
         axes[0, k].set_title(f"Kernel {k}")
 
-        axes[1, k].imshow(A[0, k].detach(), cmap="gray")
+        axes[1, k].imshow(A[0, k].detach(), cmap="gray", vmin=0, vmax=activation_max)
         axes[1, k].set_title(f"Activation {k}")
 
         for ax in axes:
@@ -298,29 +304,36 @@ def main() -> None:
     gradcam = generate_gradcam(model, x)
 
     # visualize
-    image = x[0, 0].detach()
+    image = x[0].detach().cpu().permute(1, 2, 0)
+    
+    signed_cam = cam.detach().cpu()
+    cam_limit = max(signed_cam.abs().max().item(), 1e-8)
 
     # apply ReLU to CAM for a fair comparison
-    cam_heatmap = normalize(cam.relu())
-    gradcam_heatmap = normalize(gradcam.relu())
-    fig, axes = plt.subplots(1, 3, figsize=(10, 4))
+    cam_heatmap = normalize(cam.relu()).cpu()
+    gradcam_heatmap = normalize(gradcam.relu()).cpu()
+    fig, axes = plt.subplots(1, 4, figsize=(16, 4))
 
-    axes[0].imshow(image, cmap="gray")
+    axes[0].imshow(image)
     axes[0].set_title("Input")
 
-    axes[1].imshow(image, cmap="gray")
-    axes[1].imshow(cam_heatmap, cmap="jet", alpha=0.5)
-    axes[1].set_title("CAM")
+    signed_plot = axes[1].imshow(signed_cam, cmap="coolwarm", vmin=-cam_limit, vmax=cam_limit)
+    axes[1].set_title("Signed CAM")
+    fig.colorbar(signed_plot, ax=axes[1], fraction=0.046, pad=0.04)
 
-    axes[2].imshow(image, cmap="gray")
-    axes[2].imshow(gradcam_heatmap, cmap="jet", alpha=0.5)
-    axes[2].set_title("Grad-CAM")
+    axes[2].imshow(image)
+    axes[2].imshow(cam_heatmap, cmap="jet", alpha=0.5, vmin=0, vmax=1)
+    axes[2].set_title("CAM + ReLU")
+
+    axes[3].imshow(gradcam_heatmap, cmap="jet", alpha=0.5, vmin=0, vmax=1)
+    axes[3].set_title("Grad-CAM")
 
     for ax in axes:
         ax.axis("off")
 
     plt.tight_layout()
     plt.savefig(f"{directory}/cam_visualization.png")
+    plt.close()
 
 
 if __name__ == "__main__":
