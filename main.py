@@ -2,14 +2,21 @@ import torch
 from torch import Tensor, nn
 import matplotlib.pyplot as plt
 from beartype import beartype
-from jaxtyping import jaxtyped
+from jaxtyping import Float, Int, jaxtyped
 from sklearn.metrics import classification_report
 
 from torch.utils.data import DataLoader, TensorDataset
 
 
+DatasetXTensor = Float[Tensor, "n 1 16 16"]
+DatasetYTensor = Int[Tensor, "n"]
+
+PredictionTensor = Float[Tensor, "b 2"]
+PredictionActivationTensor = Float[Tensor, "b 4 16 16"]
+
+
 @jaxtyped(typechecker=beartype)
-def make_data(n: int) -> tuple[Tensor, Tensor]:
+def make_data(n: int) -> tuple[DatasetXTensor, DatasetYTensor]:
     X = 0.05 * torch.rand(n, 1, 16, 16)
     y = torch.randint(0, 2, (n,))
 
@@ -28,7 +35,7 @@ def make_data(n: int) -> tuple[Tensor, Tensor]:
 
 
 class TinyCNN(nn.Module):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
         self.conv = nn.Conv2d(
@@ -37,17 +44,23 @@ class TinyCNN(nn.Module):
             kernel_size=3,
             padding=1
         )
-        self.fc = nn.Linear(4, 2)
+        self.fc = nn.Linear(4, 2, dtype=torch.float32)
 
 
-    def forward(self, x):
-        A = self.conv(x).relu()
+    @jaxtyped(typechecker=beartype)
+    def forward(self, x) -> tuple[PredictionTensor, PredictionActivationTensor]:
+        conv_result: Tensor = self.conv(x)
+        A: PredictionActivationTensor = conv_result.relu()
 
-        pooled = A.mean(dim=(2, 3))
-
-        logits = self.fc(pooled)
-
+        pooled: Tensor = A.mean(dim=(2, 3))
+        logits: PredictionTensor = self.fc(pooled)
         return logits, A
+
+
+@jaxtyped(typechecker=beartype)
+def normalize(t: Tensor):
+    t = t.detach()
+    return (t - t.min()) / (t.max() - t.min() + 1e-9)
 
 
 def main() -> None:
@@ -63,7 +76,7 @@ def main() -> None:
     )
 
     model = TinyCNN()
-    print(sum(p.numel() for p in model.parameters()))
+    print(sum(p.numel() for p in model.parameters())) # 50
 
     # train model
     optimizer = torch.optim.Adam(
@@ -92,24 +105,64 @@ def main() -> None:
     with torch.inference_mode(mode=True):
         logits, _ = model(X_test)
         y_pred = logits.argmax(dim=1)
-        print(classification_report(y_test, y_pred))
+        print(classification_report(y_test, y_pred)) # accuracy: 1.00
+
+    # logging
+    print("=== SAMPLE - TAKEN FROM FIRST DATA OF X_test ===")
 
     x = X_test[0:1]
-    logits, A = model(x)
+    prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
+    logits, A = prediction_tuple
     c = logits.argmax(dim=1).item()
 
-    print("Input: ", x.shape)
-    print("Activation: ", A.shape)
-    print("FC weights: ", model.fc.weight.shape)
-    print("Logits: ", logits.shape)
-    print("Predicted class:", c)
+    print("Input:", x.shape) # torch.Size([1, 1, 16, 16])
+    print("Activation:", A.shape) # torch.Size([1, 4, 16, 16])
+    print("FC weights:", model.fc.weight.shape) # torch.Size([2, 4])
+    print("Logits:", logits.shape) # torch.Size([1, 2])
+    print("Predicted class:", c) # 0
+    print()
 
+    print("Pooled activations:")
+    print(A.mean(dim=(2, 3)).detach()) # tensor([[0.2523, 0.0000, 1.1650, 0.0000]])
+    print()
+
+    print("FC weights:")
+    print(model.fc.bias.detach()) # tensor([0.2154, 0.1427])
+    print()
+
+    print("Logits:")
+    print(logits.detach()) # tensor([[ 5.4229, -5.0176]])
+    print()
+
+    print("Class probabilities:")
+    print(logits.softmax(dim=1).detach()) # tensor([[9.9997e-01, 2.9223e-05]])
+    print()
+
+    print("Ground-truth class:") # 0
+    print(y_test[0].item())
+    print()
+
+    # manual reconstruction of logits
+    F = A.mean(dim=(2, 3))
+    W = model.fc.weight
+    b = model.fc.bias
+    manual_logits = F @ W.T + b
+    print("Manually calculated logits:")
+    print(manual_logits.detach()) # tensor([[ 5.4229, -5.0176]])
+    print()
+
+    print("Are both logits equivalent?")
+    print(torch.allclose(logits, manual_logits)) # True
+
+    # sample visualization
     plt.imshow(x[0].detach().permute(1, 2, 0), cmap="gray")
     plt.title("Sample")
+    plt.axis("off")
+    plt.tight_layout()
     plt.savefig("sample_visualization.png")
     plt.close()
 
-    # visualization
+    # model visualization
     fig, axes = plt.subplots(2, 4, figsize=(10, 5))
 
     for k in range(4):
@@ -126,6 +179,40 @@ def main() -> None:
 
     plt.tight_layout()
     plt.savefig("model_visualization.png")
+
+    # class activation mapping (CAM)
+    prediction_tuple: tuple[PredictionTensor, PredictionActivationTensor] = model(x)
+    logits, A = prediction_tuple
+    c = logits.argmax(dim=1).item()
+
+    # Get the classification weights for class c
+    w = model.fc.weight[c]
+
+    # Multiply each feature map by its weight
+    weigted_A = w[:, None, None] * A[0]
+
+    # Sum across the feature maps
+    cam = weigted_A.sum(dim=0)
+
+    # visualize
+    image = x[0, 0].detach()
+
+    # apply ReLU to CAM for a fair comparison
+    cam_heatmap = normalize(cam.relu())
+    fig, axes = plt.subplots(1, 3, figsize=(10, 4))
+
+    axes[0].imshow(image, cmap="gray")
+    axes[0].set_title("Input")
+
+    axes[1].imshow(image, cmap="gray")
+    axes[1].imshow(cam_heatmap, cmap="jet", alpha=0.6)
+    axes[1].set_title("CAM")
+
+    for ax in axes:
+        ax.axis("off")
+
+    plt.tight_layout()
+    plt.savefig("cam_visualization.png")
 
 
 if __name__ == "__main__":
